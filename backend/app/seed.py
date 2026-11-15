@@ -1837,8 +1837,14 @@ def seed():
                        {"fulfillment": "pickup", "payment_method": "cash"})
 
         db.commit()
+        # Idempotent seed-data fills (ingredients text, prep defaults) — also
+        # run on every app startup (see main.py) for in-place zip upgrades.
+        fill_seed_data(db)
         # === FEATURE 2: every vendor gets a unique referral share code ===
         # (idempotent — only vendors missing a code get one).
+        # NOTE: runs AFTER fill_seed_data on purpose — _ensure_alpha_t inside
+        # fill_seed_data creates Alpha-T, and a fresh seed must not leave it
+        # without a referral code until a second run.
         from . import referrals as _referrals
 
         n = _referrals.ensure_referral_codes(db)
@@ -1857,9 +1863,6 @@ def seed():
             db.add(models.Setting(key="referral_rebate_percent", value="2"))
             db.commit()
         # === END FEATURE 2 ===
-        # Idempotent seed-data fills (ingredients text, prep defaults) — also
-        # run on every app startup (see main.py) for in-place zip upgrades.
-        fill_seed_data(db)
         print("Seeded OK: vendors, demo accounts, demo orders (added only what was missing).")
     finally:
         db.close()
