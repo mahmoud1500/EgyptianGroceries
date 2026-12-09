@@ -29,3 +29,5 @@ backend/app/uploads/
 .idea/
 .DS_Store
 Thumbs.db
+.neon
+node_modules/
