@@ -1,5 +1,9 @@
 # Render Blueprint — deploys the marketplace from this repo.
-# Web service (free tier) + Postgres (free tier). SECRET_KEY is auto-generated.
+# Web service (free tier) + Neon Postgres (free tier, no expiry).
+# SECRET_KEY is auto-generated. DATABASE_URL is set manually in the
+# Render dashboard (Environment tab) to the Neon connection string —
+# do NOT re-add a Render database here; the free Render Postgres
+# expires after 30 days (that's what took the live site down Nov 21).
 # NOTE: the start command runs the idempotent seed on every boot so a fresh
 # database is never empty (demo vendors, dishes, accounts). Before a real
 # production launch, remove `python -m app.seed &&` from startCommand and run
@@ -17,11 +21,6 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
-        fromDatabase:
-          name: egyptian-groceries-db
-          property: connectionString
+        sync: false
       - key: FRONTEND_URL
         sync: false
-databases:
-  - name: egyptian-groceries-db
-    plan: free
