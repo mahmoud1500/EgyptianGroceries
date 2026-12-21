@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Upl
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import set_committed_value
 
 from .. import auth, models, notifier, schemas
 from ..database import get_db
@@ -299,7 +300,14 @@ def _attach_options(
                 # Present the requested menu choices without mutating the ORM row.
                 groups = list(groups)
                 groups[side_idx] = _fish_sides_group(d, groups[side_idx].id)
-        d.options = groups
+        # set_committed_value, NOT plain assignment: `options` is a real
+        # relationship, so `d.options = groups` lazy-loads the current
+        # collection first — one extra SELECT per dish (~296 round trips
+        # on GET /api/dishes, ~15s against Neon). The batched query above
+        # already fetched everything; committed-value just records it as
+        # loaded, with no query, no dirty flag, and no cascade side
+        # effects (the transient fish-sides group can never be flushed).
+        set_committed_value(d, "options", groups)
 
 
 def _attach_ratings(db: Session, dishes: list[models.Dish]) -> None:
@@ -457,7 +465,9 @@ def create_dish(
     db.add(dish)
     db.commit()
     db.refresh(dish)
-    dish.options = []
+    # Same lazy-load trap as _attach_options (single dish here): a brand
+    # new dish has no option groups, so record [] without querying.
+    set_committed_value(dish, "options", [])
     dish.ingredient_options = []
     # === New-dish announcements (Oct 2026): AFTER the commit — announce to
     # the vendor's past customers (Expo push) and record one
