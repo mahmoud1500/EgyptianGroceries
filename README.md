@@ -60,7 +60,7 @@ Notes:
 - The `$env:DATABASE_URL = "sqlite:///./app.db"` line only lasts for that one terminal
   window. If you close VS Code and open a new terminal later, run it again (or use `start-server.bat`).
 
-### 4. Seed the demo data (one time)
+### 4. Seed the starter vendors/menus (one time, fresh database only)
 
 ```powershell
 cd backend
@@ -68,13 +68,14 @@ $env:DATABASE_URL = "sqlite:///./app.db"
 python -m app.seed
 ```
 
-This creates 4 vendors — **Omar Caboose** with his full menu, **Lynnwood Groceries**
-(33 Egyptian grocery items: pantry, spices, frozen, dairy, sweets, beverages —
-23 with real photos, the rest emoji tiles),
-plus 2 sample vendors — demo accounts, and 2 demo orders so the vendor
-earnings dashboard has something to show. Safe to re-run — it only adds
-whatever is missing, so run it again on an existing database to get
-**Lynnwood Groceries** without touching your data.
+This creates the starter vendors — **Omar Caboose** with his full menu,
+**Lynnwood Groceries** (33 Egyptian grocery items: pantry, spices, frozen,
+dairy, sweets, beverages — 23 with real photos, the rest emoji tiles),
+sample vendors, Um Sohaib's Kitchen and Alpha-T Grocery — **vendors and
+dishes only, no user accounts** (vendors are seeded ownerless; assign real
+owners in the admin back-office). Safe to re-run — it only adds whatever is
+missing. The server does NOT seed on startup; this manual step is only for
+bootstrapping a fresh, empty database.
 
 **Delivery**: vendors with delivery enabled show a Delivery option beside Pickup
 at checkout. Delivery orders require a street address, which is shown with a
@@ -104,19 +105,10 @@ Open http://localhost:8000 and:
 - Browse dishes, add them with the **− / +** steppers, check out with a
   pickup time and a payment method. Zelle, Venmo, and cash are recorded for
   direct settlement; card payments use Stripe when configured.
-- Log in as the vendor to see the portal: earnings, new-order alerts,
-  clickable orders with a detail view (status options, activity log,
-  completion-email card), menu management.
-
-**Demo logins**
-
-| Role     | Email              | Password  |
-|----------|--------------------|-----------|
-| Customer | customer@demo.com  | demo1234  |
-| Vendor   | vendor@demo.com    | demo1234  |
-
-The vendor account owns **Omar Caboose** (Mill Creek, WA — pickup only,
-206-773-6068).
+- Sign up as a customer on the site to try checkout. For the vendor/admin
+  portal, create your real admin account first (see DEPLOY.md step 4),
+  log in at `/vendor/`, then use 👑 Admin → Users to create vendor/staff
+  accounts and assign each vendor its owner. There are no demo logins.
 
 ### 5. Stop / reset
 - **Stop the server:** `Ctrl` + `C` in the terminal window running uvicorn.
@@ -135,7 +127,8 @@ backend/app/
   schemas.py            # Pydantic v2 validation
   auth.py               # bcrypt hashing, JWT issue/verify, role guards
   database.py           # engine + session
-  seed.py               # demo data (Omar Caboose menu + Lynnwood Groceries + sample vendors + demo accounts)
+  seed.py               # starter vendors/menus only -- creates NO user accounts
+  clean_demo.py         # deletes legacy demo accounts (also runs on startup)
   routers/
     auth.py             # POST /api/auth/register, /login, GET /me
     vendors.py          # GET /api/vendors, /{id}, /mine, /{id}/earnings

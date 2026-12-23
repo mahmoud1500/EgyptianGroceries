@@ -1,7 +1,16 @@
-"""Seed the database with demo vendors, the full Omar Caboose menu,
-sample vendors, demo accounts, and a couple of demo orders.
+"""Seed the database with the starter vendors and menus: the full
+Omar Caboose menu, Lynnwood Groceries, sample vendors, Um Sohaib's
+Kitchen and Alpha-T Grocery.
 
-Idempotent: adds only whatever is missing (safe to re-run).
+NO user accounts are created here -- ever. (Older builds seeded demo
+customer/vendor/admin logins with a publicly known password; that was
+removed Dec 2026. Create real accounts through the site / admin
+back-office instead -- see DEPLOY.md.) Vendors are seeded ownerless;
+assign real owners in the admin back-office.
+
+This is a one-time manual bootstrap for a fresh database, NOT part of
+the server start command. Idempotent: adds only whatever is missing
+(safe to re-run).
 
 Run (from the backend/ folder, VS Code terminal):
   $env:DATABASE_URL = "sqlite:///./app.db"
@@ -12,9 +21,8 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, update
 
-from . import auth, models
+from . import models
 from .database import Base, SessionLocal, engine, ensure_schema
-from .routers.orders import _completion_email, _log_event
 
 # (name, description, price, category, featured)
 OMAR_MENU: list[tuple[str, str, float, str, bool]] = [
@@ -1626,36 +1634,6 @@ def seed():
         # lookup below (by the new name) misses the old row, creates a
         # second vendor, and the later rename duplicates it (v55 live bug).
         _rename_nile_to_lynnwood(db)
-        # Demo accounts (only if missing)
-        customer = db.scalar(select(models.User).where(models.User.email == "customer@demo.com"))
-        if not customer:
-            customer = models.User(
-                email="customer@demo.com",
-                hashed_password=auth.hash_password("demo1234"),
-                name="Demo Customer",
-                role="customer",
-            )
-            db.add(customer)
-        vendor_user = db.scalar(select(models.User).where(models.User.email == "vendor@demo.com"))
-        if not vendor_user:
-            vendor_user = models.User(
-                email="vendor@demo.com",
-                hashed_password=auth.hash_password("demo1234"),
-                name="Omar",
-                role="vendor",
-            )
-            db.add(vendor_user)
-        admin_user = db.scalar(select(models.User).where(models.User.email == "admin@demo.com"))
-        if not admin_user:
-            admin_user = models.User(
-                email="admin@demo.com",
-                hashed_password=auth.hash_password("demo1234"),
-                name="Site Admin",
-                role="admin",
-            )
-            db.add(admin_user)
-        db.flush()
-
         # Omar Caboose (only if missing)
         omar = _get_vendor(db, "Omar Caboose")
         if not omar:
@@ -1666,7 +1644,8 @@ def seed():
                 phone="206-773-6068",
                 fulfillment="pickup",
                 delivery_fee=Decimal("0"),
-                owner_id=vendor_user.id,
+                # Seeded ownerless on purpose (no demo accounts);
+                # assign the real owner in the admin back-office.
             )
             db.add(omar)
             db.flush()
@@ -1709,8 +1688,8 @@ def seed():
         # The loop above only seeds a vendor's dishes when the vendor is
         # first created, so dishes added to the seed lists later (Konafa,
         # Qatayef, Ta'ameya at Mama Samia's) would never reach databases
-        # that already have the vendor — including the live site, which
-        # runs seed on every boot. Add just the missing ones (idempotent).
+        # that already have the vendor. Add just the missing ones
+        # (idempotent) whenever the seed is run by hand.
         _ms = next(v for v in SAMPLE_VENDORS if v["name"] == "Mama Samia's Kitchen")
         _msv = _get_vendor(db, _ms["name"])
         if _msv is not None:
@@ -1783,59 +1762,6 @@ def seed():
                     )
             db.flush()
 
-        # A couple of demo orders so the vendor earnings dashboard has data
-        # (only on a completely fresh database)
-        if not db.scalar(select(models.Order).limit(1)):
-            fish = db.scalar(select(models.Dish).where(models.Dish.name == "Whole Grilled Fish"))
-            tahini = db.scalar(select(models.Dish).where(models.Dish.name == "Tahini Salad"))
-            kofta = db.scalar(select(models.Dish).where(models.Dish.name == "Egyptian Kofta (Plate)"))
-
-            def _order(dish_qtys, status, fulfillment="pickup", payment_method="cash"):
-                items = []
-                subtotal = Decimal("0")
-                for dish, qty in dish_qtys:
-                    price = Decimal(dish.price)
-                    subtotal += price * qty
-                    items.append(
-                        models.OrderItem(
-                            dish_id=dish.id, dish_name=dish.name,
-                            # v52: Arabic name snapshot, same as checkout.
-                            dish_name_ar=dish.name_ar,
-                            unit_price=price, quantity=qty
-                        )
-                    )
-                order = models.Order(
-                    customer_id=customer.id,
-                    vendor_id=omar.id,
-                    status=status,
-                    fulfillment=fulfillment,
-                    payment_method=payment_method,
-                    subtotal=subtotal,
-                    delivery_fee=Decimal("0"),
-                    total=subtotal,
-                    items=items,
-                )
-                db.add(order)
-                db.flush()
-                return order
-
-            o1 = _order([(fish, 2), (tahini, 1)], "completed", payment_method="zelle")
-            _log_event(db, o1, "placed",
-                       f"Order placed by {customer.name} — 2 item(s), pickup, paid via zelle (recorded only)",
-                       {"fulfillment": "pickup", "payment_method": "zelle"})
-            for prev, nxt in (("new", "preparing"), ("preparing", "ready"), ("ready", "completed")):
-                _log_event(db, o1, "status", f"Status changed: {prev} → {nxt}",
-                           {"from": prev, "to": nxt, "by": vendor_user.name})
-            _log_event(db, o1, "email",
-                       f"Completion email sent to {customer.email}",
-                       {"subject": _completion_email(o1)[0],
-                        "body": _completion_email(o1)[1],
-                        "to": customer.email})
-            o2 = _order([(kofta, 1)], "new", payment_method="cash")
-            _log_event(db, o2, "placed",
-                       f"Order placed by {customer.name} — 1 item(s), pickup, paid via cash (recorded only)",
-                       {"fulfillment": "pickup", "payment_method": "cash"})
-
         db.commit()
         # Idempotent seed-data fills (ingredients text, prep defaults) — also
         # run on every app startup (see main.py) for in-place zip upgrades.
@@ -1863,7 +1789,7 @@ def seed():
             db.add(models.Setting(key="referral_rebate_percent", value="2"))
             db.commit()
         # === END FEATURE 2 ===
-        print("Seeded OK: vendors, demo accounts, demo orders (added only what was missing).")
+        print("Seeded OK: vendors and dishes only, no user accounts (added only what was missing).")
     finally:
         db.close()
 

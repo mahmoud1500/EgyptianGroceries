@@ -13,7 +13,7 @@ from sqlalchemy import case as sa_case
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session, joinedload
 
-from .. import auth, commission_cycle, emailer, loyalty, models, notifier, schemas
+from .. import auth, clean_demo, commission_cycle, emailer, loyalty, models, notifier, schemas
 from ..commission import (
     DIRECT_PAYMENT_METHODS,
     commission_due_for_order,
@@ -1932,6 +1932,10 @@ def admin_user_create(
     server-side (bcrypt); the plaintext never leaves this request.
     Duplicate emails are rejected with 409."""
     email = payload.email.strip().lower()
+    # Legacy demo addresses are permanently reserved (startup cleanup
+    # deletes accounts with those exact emails -- see clean_demo.py).
+    if email in clean_demo.DEMO_EMAILS:
+        raise HTTPException(status_code=400, detail="This email address cannot be used")
     if "@" not in email or "." not in email.split("@")[-1]:
         raise HTTPException(status_code=400, detail="Enter a valid email address")
     existing = db.scalar(select(models.User).where(models.User.email == email))

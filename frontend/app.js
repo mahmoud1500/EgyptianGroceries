@@ -4961,8 +4961,6 @@ function parseReturnHash() {
 /* ================= auth views ================= */
 function vLogin() {
   return '<div class="form-card"><h2>' + esc(t('login_title')) + '</h2>' +
-    '<div class="hint">' + esc(t('login_demo')) + ' <code>customer@demo.com</code> / <code>demo1234</code><br>' +
-    esc(t('login_demo_vendor')) + ' <code>vendor@demo.com</code> / <code>demo1234</code></div>' +
     '<div id="login-err"></div>' +
     '<label class="field">' + esc(t('email_label')) + '</label><input type="email" id="li-email" autocomplete="email">' +
     '<label class="field">' + esc(t('password_label')) + '</label><input type="password" id="li-pass" autocomplete="current-password">' +

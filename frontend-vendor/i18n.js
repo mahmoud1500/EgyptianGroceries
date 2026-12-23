@@ -33,7 +33,6 @@ en: {
   land_s3d: 'New orders pop up in your portal — confirm, prepare, and mark them ready.',
 
   login_title: '🏪 Vendor log in',
-  login_demo: 'Demo vendor account:',
   email_label: 'Email',
   password_label: 'Password',
   login_btn: 'Log in',
@@ -197,7 +196,6 @@ en: {
   nav_support: '🎧 Support',
   nav_payouts: '💰 Payouts',
   nav_problems: '🚨 Problems',
-  login_demo_admin: 'Demo admin account:',
 
   /* === F4 (Oct 2026): what customers searched for === */
   rep_search_demand: '🔍 What customers searched for',
@@ -952,7 +950,6 @@ ar: {
   land_s3d: 'الطلبات الجديدة تظهر في بوابتك — أكّدها، وجهّزها، وعلّمها جاهزة.',
 
   login_title: '🏪 تسجيل دخول البائع',
-  login_demo: 'حساب بائع تجريبي:',
   email_label: 'البريد الإلكتروني',
   password_label: 'كلمة المرور',
   login_btn: 'تسجيل الدخول',
@@ -1117,7 +1114,6 @@ ar: {
   nav_support: '🎧 الدعم',
   nav_payouts: '💰 المدفوعات',
   nav_problems: '🚨 المشاكل',
-  login_demo_admin: 'حساب مدير تجريبي:',
 
   /* === F4 (أكتوبر 2026): العملاء دوّروا على إيه === */
   rep_search_demand: '🔍 العملاء دوّروا على إيه',

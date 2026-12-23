@@ -240,7 +240,6 @@ function vVendorHome() {
 /* Vendor login (vendors only here). */
 function vLogin() {
   return '<div class="form-card"><h2>' + esc(t('login_title')) + '</h2>' +
-    '<div class="hint">' + esc(t('login_demo')) + ' <code>vendor@demo.com</code> / <code>demo1234</code><br>' + esc(t('login_demo_admin')) + ' <code>admin@demo.com</code> / <code>demo1234</code></div>' +
     '<div id="login-err"></div>' +
     '<label class="field">' + esc(t('email_label')) + '</label><input type="email" id="li-email" autocomplete="email">' +
     '<label class="field">' + esc(t('password_label')) + '</label><input type="password" id="li-pass" autocomplete="current-password">' +

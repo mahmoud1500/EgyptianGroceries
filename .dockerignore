@@ -1,0 +1,53 @@
+# Build-context exclusions for the Cloud Run image.
+# CRITICAL: .env.local in this tree holds the live Neon DATABASE_URL.
+# Secrets must never enter the image — .env and .env.* are excluded at
+# every depth, no exceptions (not even .env.example).
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Local databases (real customer/order data must never ship)
+*.db
+**/*.db
+*.sqlite
+**/*.sqlite
+*.sqlite3
+**/*.sqlite3
+
+# Python bytecode / caches / venvs
+__pycache__
+**/__pycache__
+*.pyc
+**/*.pyc
+*.pyo
+**/*.pyo
+.pytest_cache
+**/.pytest_cache
+.venv
+venv
+
+# Agent-side Neon tooling (not the marketplace app)
+node_modules
+**/node_modules
+.agents
+.neon
+neon.ts
+package.json
+package-lock.json
+skills-lock.json
+
+# VCS / CI / editor junk
+.git
+.github
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Tests don't ship in the runtime image
+backend/tests
+
+# Runtime uploads (incl. test uploads) don't ship; the Dockerfile
+# recreates frontend/img/uploads/videos owned by the app user.
+frontend/img/uploads/*

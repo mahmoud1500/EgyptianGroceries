@@ -341,8 +341,6 @@ en: {
   track_order: 'Track my order',
 
   login_title: 'Log in',
-  login_demo: 'Demo accounts — customer:',
-  login_demo_vendor: 'Vendor:',
   email_label: 'Email',
   password_label: 'Password',
   forgot_q: 'Forgot password?',
@@ -1128,8 +1126,6 @@ ar: {
   track_order: 'تتبع طلبي',
 
   login_title: 'تسجيل الدخول',
-  login_demo: 'حسابات تجريبية — عميل:',
-  login_demo_vendor: 'بائع:',
   email_label: 'البريد الإلكتروني',
   password_label: 'كلمة المرور',
   forgot_q: 'نسيت كلمة المرور؟',

@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import auth, emailer, models, schemas
+from .. import auth, clean_demo, emailer, models, schemas
 from ..database import get_db
 from ..ratelimit import check_rate_limit
 
@@ -20,6 +20,11 @@ def register(
     db: Session = Depends(get_db),
 ):
     check_rate_limit(request, "register", limit=20, window_seconds=3600)
+    # The three legacy demo addresses are permanently reserved: startup
+    # cleanup deletes any account with one of those exact emails, so a
+    # real account must never be created with one.
+    if payload.email.lower() in clean_demo.DEMO_EMAILS:
+        raise HTTPException(status_code=400, detail="This email address cannot be used")
     existing = db.scalar(select(models.User).where(models.User.email == payload.email.lower()))
     if existing:
         # Anti-enumeration: same shape as success, no login granted. Send the

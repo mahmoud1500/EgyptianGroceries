@@ -1,0 +1,73 @@
+# Upload exclusions for `gcloud run deploy --source` (Cloud Run prep,
+# Dec 21, 2026). gcloud filters the source upload by .gcloudignore
+# (falling back to .gitignore) and does NOT read .dockerignore — so
+# without this file, keeping .env.local out of the upload was luck.
+# This file mirrors .dockerignore pattern-for-pattern; keep the two
+# in sync. Cloud Build applies .dockerignore again when it builds the
+# Dockerfile from the uploaded source (defense in depth).
+#
+# Syntax notes (gcloudignore borrows .gitignore syntax, NOT
+# .dockerignore): a pattern with no slash matches the basename at any
+# depth, **/foo and foo/** are supported, ! negates (last match
+# wins), # comments. The ** variants below are therefore redundant
+# but harmless, and are kept so the mirror with .dockerignore (where
+# patterns are root-relative and the ** forms do the work) is exact.
+# Deliberately NO "#!include:.gitignore" line: .gitignore negates
+# .env.example back in (!.env.example) and relying on it is exactly
+# the luck this file exists to remove. Dockerfile and .dockerignore
+# are deliberately NOT ignored — Cloud Build needs both uploaded.
+.gcloudignore
+.gitignore
+
+# CRITICAL: .env.local in this tree holds the live Neon DATABASE_URL.
+# Secrets must never be uploaded — .env and .env.* are excluded at
+# every depth, no exceptions (not even .env.example).
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Local databases (real customer/order data must never ship)
+*.db
+**/*.db
+*.sqlite
+**/*.sqlite
+*.sqlite3
+**/*.sqlite3
+
+# Python bytecode / caches / venvs
+__pycache__
+**/__pycache__
+*.pyc
+**/*.pyc
+*.pyo
+**/*.pyo
+.pytest_cache
+**/.pytest_cache
+.venv
+venv
+
+# Agent-side Neon tooling (not the marketplace app)
+node_modules
+**/node_modules
+.agents
+.neon
+neon.ts
+package.json
+package-lock.json
+skills-lock.json
+
+# VCS / CI / editor junk
+.git
+.github
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Tests don't ship in the runtime image
+backend/tests
+
+# Runtime uploads (incl. test uploads) don't ship; the Dockerfile
+# recreates frontend/img/uploads/videos owned by the app user.
+frontend/img/uploads/*

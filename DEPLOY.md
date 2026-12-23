@@ -116,15 +116,19 @@ Do these **in order**, once:
    `postgresql+psycopg2://...`). Run the one-shot migrations before
    starting the workers: `python -m app.migrate` (then start with
    `SKIP_MIGRATIONS=1` — see Part 2).
-3. **Seed, then clean.** Seed the starter data, then remove the demo logins:
+3. **Seed the starter data (fresh database only).** The server does not
+   seed on startup. Run this once by hand to create the starter
+   vendors/dishes — it creates **no user accounts**:
    ```bash
    cd backend
    DATABASE_URL="..." python -m app.seed        # vendors, dishes, demo logins
-   DATABASE_URL="..." python -m app.clean_demo   # deletes demo1234 accounts + demo orders
    ```
-   `clean_demo` asks you to type `YES`, shows exactly what it removes, and
-   keeps all vendors/dishes. (Omar Caboose is detached from the demo vendor
-   account — assign the real owner in the 👑 Admin back-office.)
+   Vendors are seeded ownerless — assign real owners in the 👑 Admin
+   back-office after creating their accounts (step 4). If the database was
+   seeded by an old build and still has the legacy demo accounts
+   (`customer@`/`vendor@`/`admin@demo.com`), the app deletes them
+   automatically on startup; `python -m app.clean_demo` does the same
+   thing by hand and shows exactly what it removes.
 4. **Create YOUR admin account.** Admins can't sign up on the website
    (by design). Run this once on the server (replace the email/password):
    ```bash
@@ -153,8 +157,8 @@ Do these **in order**, once:
 - [ ] `SECRET_KEY` is a long random string (not empty, not "changeme")
 - [ ] `DATABASE_URL` points at Postgres (not SQLite)
 - [ ] `FRONTEND_URL` is your real `https://` domain
-- [ ] `python -m app.clean_demo` run — no `@demo.com` accounts remain
-- [ ] Your real admin account created; demo passwords don't work
+- [ ] No `@demo.com` accounts remain (startup cleanup deletes them; verify in 👑 Admin → Users)
+- [ ] Your real admin account created with a strong, unique password
 - [ ] Stripe **live** keys set + webhook secret set + test payment succeeds
 - [ ] Resend API key set + `EMAIL_FROM` uses your verified domain + test email arrives
 - [ ] Vendor(s) have real owner accounts (Omar Caboose re-assigned)
@@ -210,7 +214,8 @@ when it happens.
 - **Updates:** upload the new `egypt.zip` over the server files, run
   `python -m app.migrate`, and restart the service. The database migrates
   via that one-shot step (never delete it).
-- **Never** run the seed's demo accounts or `clean_demo` again after launch
-  (it's idempotent, but there's nothing left to clean).
+- The seed creates no accounts and is only for bootstrapping a fresh
+  database — don't run it against production to "fix" missing data.
+  `clean_demo` is idempotent and also runs automatically on startup.
 - Food-business permits for your area are a separate, non-software task —
   don't launch paid orders without them.

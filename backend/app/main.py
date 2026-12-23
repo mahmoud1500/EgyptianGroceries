@@ -14,6 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 import logging
 from pathlib import Path
 from sqlalchemy import select
@@ -66,6 +67,137 @@ def _find_frontend_dir() -> Path:
 FRONTEND_DIR = _find_frontend_dir()
 
 app = FastAPI(title="Egyptian Home Food Marketplace", version="0.1.0")
+
+# Gzip (Dec 2026, Cloud Run egress prep): compress the JS/CSS/HTML shell
+# and JSON API (~75% smaller on the wire). Starlette's GZipMiddleware has
+# no content-type filter and its Accept-Encoding check is a case-sensitive
+# substring test ("gzip" in header), so this subclass decides properly:
+#
+#   * Any request with a Range header bypasses compression, whatever the
+#     path. GZipResponder rewrites Content-Length but keeps the original
+#     Content-Range/ETag, so a gzipped 206 body would not match the byte
+#     range it claims to be (QA found this on /app.js, not just video).
+#   * Only a single well-formed bytes range (bytes=N-M, N-, or -M) is
+#     passed through, for video seeking. Multi-range requests (a comma,
+#     or repeated Range headers) hit a Starlette bug that returns a
+#     truncated 206 body, and malformed/empty/unknown-unit ranges get a
+#     400; RFC 9110 lets (for unknown units, requires) a server ignore
+#     Range instead, so those headers are stripped and the full
+#     representation is served identity with a 200.
+#   * Already-compressed media bypasses by extension, checked on a
+#     normalized path: trailing slash/dot junk (/img/hero.mp4/,
+#     /img/hero.mp4/.) must not defeat the suffix check on a full GET.
+#   * Accept-Encoding is parsed as RFC 9110 tokens with q-values:
+#     "gzip;q=0" refuses gzip, "xgzip" is not gzip, "GZIP" is, and "*"
+#     counts only when gzip itself is not listed. Starlette's substring
+#     test gets all of those wrong, so acceptable requests are delegated
+#     with a normalized "Accept-Encoding: gzip" header (nothing
+#     downstream reads the original) and the rest never reach it.
+#
+# Everything else >= 1 KB is gzipped at level 6 (level 9 buys ~0.1% more
+# on app.js for ~2x the CPU, which Cloud Run bills per request).
+class _GZipExceptMedia(GZipMiddleware):
+    _MEDIA_SUFFIXES = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".webm", ".mov")
+    _TRAILING_JUNK_RE = re.compile(r"[/.]+$")
+    # The only Range form passed through untouched: one bytes range,
+    # closed (0-99), open-ended (100-), or suffix (-500). Optional
+    # whitespace mirrors what Starlette's parser already accepts.
+    _SINGLE_BYTES_RANGE_RE = re.compile(
+        r"\s*bytes\s*=\s*(?:[0-9]+-[0-9]*|-[0-9]+)\s*", re.IGNORECASE
+    )
+
+    @classmethod
+    def _range_must_be_ignored(cls, values: list[bytes]) -> bool:
+        # Repeated Range headers combine into a multi-range list, and a
+        # comma means multi-range: both truncate in Starlette. Anything
+        # else that is not exactly one well-formed bytes range (empty,
+        # whitespace-only, garbage, unknown unit, bad range-set) is
+        # malformed for this server. Ignoring Range (200 full body) is
+        # RFC 9110-legal for all of these and never strips a valid
+        # single range, which the regex above matches in full.
+        if len(values) != 1:
+            return True
+        value = values[0].decode("latin-1")
+        if "," in value:
+            return True
+        return cls._SINGLE_BYTES_RANGE_RE.fullmatch(value) is None
+
+    @staticmethod
+    def _gzip_acceptable(header_values: list[str]) -> bool:
+        gzip_q: float | None = None
+        wildcard_q: float | None = None
+        for value in header_values:
+            for entry in value.split(","):
+                parts = [part.strip() for part in entry.split(";")]
+                token = parts[0].lower() if parts else ""
+                if token not in ("gzip", "*"):
+                    continue
+                q = 1.0
+                for param in parts[1:]:
+                    name, sep, raw = param.partition("=")
+                    if name.strip().lower() != "q":
+                        continue
+                    try:
+                        q = float(raw.strip().strip('"')) if sep else 0.0
+                    except ValueError:
+                        q = 0.0  # malformed q-value: refuse, never guess
+                    if not 0.0 <= q <= 1.0:
+                        q = 0.0
+                # Duplicate entries: an explicit q=0 refusal anywhere wins.
+                if token == "gzip":
+                    gzip_q = q if gzip_q is None else min(gzip_q, q)
+                else:
+                    wildcard_q = q if wildcard_q is None else min(wildcard_q, q)
+        effective = gzip_q if gzip_q is not None else wildcard_q
+        return effective is not None and effective > 0
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = scope.get("headers") or []
+        range_values = [value for name, value in headers if name.lower() == b"range"]
+        if range_values:
+            if self._range_must_be_ignored(range_values):
+                # Strip Range (and If-Range, which is meaningless
+                # without it) and serve the full representation.
+                # Still bypass compression: a stripped-range request
+                # gets a 200 identity body, byte-exact.
+                scope = {
+                    **scope,
+                    "headers": [
+                        (name, value)
+                        for name, value in headers
+                        if name.lower() not in (b"range", b"if-range")
+                    ],
+                }
+            await self.app(scope, receive, send)
+            return
+        path = self._TRAILING_JUNK_RE.sub("", scope.get("path", "").lower())
+        if path.endswith(self._MEDIA_SUFFIXES):
+            await self.app(scope, receive, send)
+            return
+        accept_encoding = [
+            value.decode("latin-1")
+            for name, value in headers
+            if name.lower() == b"accept-encoding"
+        ]
+        if not self._gzip_acceptable(accept_encoding):
+            await self.app(scope, receive, send)
+            return
+        scope = {
+            **scope,
+            "headers": [
+                (name, value)
+                for name, value in headers
+                if name.lower() != b"accept-encoding"
+            ]
+            + [(b"accept-encoding", b"gzip")],
+        }
+        await super().__call__(scope, receive, send)
+
+
+app.add_middleware(_GZipExceptMedia, minimum_size=1000, compresslevel=6)
 
 # CORS: the frontend is served by this same app, so cross-origin access is
 # off by default. If the API is ever served separately from the frontend,
@@ -129,6 +261,35 @@ def _create_tables():
         log.warning(
             "SKIP_MIGRATIONS set — skipping startup migrations "
             "(run `python -m app.migrate` first)."
+        )
+    # Security fix (Dec 2026): delete the legacy demo accounts
+    # (customer/vendor/admin @demo.com, publicly known password) if a
+    # database seeded by an old build still has them. Exact-email
+    # match only, idempotent, no-op when absent -- safe on every boot
+    # forever, including after a restore from an old backup. Runs
+    # even with SKIP_MIGRATIONS (tables are assumed migrated then).
+    # Best-effort: a cleanup failure must never crash boot; it is
+    # logged loudly and retried on the next restart.
+    try:
+        from . import clean_demo as _clean_demo
+
+        _cdb = SessionLocal()
+        try:
+            _removed = _clean_demo.remove_demo_accounts(_cdb)
+            if _removed["users"]:
+                log.warning(
+                    "Startup cleanup removed %d legacy demo account(s): %s",
+                    _removed["users"],
+                    ", ".join(_removed["removed_emails"]),
+                )
+        finally:
+            _cdb.close()
+    except Exception as exc:  # noqa: BLE001
+        log.error(
+            "Legacy demo-account cleanup FAILED (%s) -- demo accounts may "
+            "still exist; will retry on next boot. Run "
+            "`python -m app.clean_demo` by hand to investigate.",
+            exc,
         )
     # Dish photo uploads default to local disk, which gets WIPED on redeploy
     # on ephemeral hosts (Render/Railway free tiers). Object storage

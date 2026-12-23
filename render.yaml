@@ -4,17 +4,20 @@
 # Render dashboard (Environment tab) to the Neon connection string —
 # do NOT re-add a Render database here; the free Render Postgres
 # expires after 30 days (that's what took the live site down Nov 21).
-# NOTE: the start command runs the idempotent seed on every boot so a fresh
-# database is never empty (demo vendors, dishes, accounts). Before a real
-# production launch, remove `python -m app.seed &&` from startCommand and run
-# clean_demo instead.
+# NOTE: the start command deliberately does NOT seed. (It used to run
+# `python -m app.seed` on every boot, which recreated demo accounts with a
+# publicly known password -- removed Dec 2026.) The app creates/migrates
+# tables on startup and deletes any legacy demo accounts it finds. To
+# bootstrap a FRESH empty database, run the seed ONCE by hand before first
+# launch:  cd backend && python -m app.seed   (vendors/dishes only, no
+# accounts -- then create your real admin, see DEPLOY.md).
 services:
   - type: web
     name: egyptian-groceries
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: cd backend && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.4
