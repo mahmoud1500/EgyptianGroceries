@@ -17,7 +17,16 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    # --no-proxy-headers is load-bearing for the rate limiter
+    # (app/ratelimit.py reads X-Forwarded-For itself, from the right).
+    # Uvicorn's default trusts a loopback peer and rewrites the client
+    # address from X-Forwarded-For verbatim, which would let a client
+    # choose its own rate-limit bucket whenever the peer is loopback
+    # (local dev, same-host proxy). On Render the peer is the proxy
+    # (non-loopback), so uvicorn already ignores proxy headers there
+    # and this flag changes nothing in production. Pinned by
+    # backend/tests/test_ratelimit_client_ip.py -- do not drop it.
+    startCommand: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.4
@@ -27,3 +36,14 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      # Rate limiter client IP (app/ratelimit.py): all traffic arrives
+      # via Cloudflare + Render's proxy, so the socket peer is a shared
+      # proxy address and per-IP limits would be global. The
+      # X-Forwarded-For chain ends "<client>, <cloudflare>", hence
+      # hops=2 (second-from-right); entries a client prepends are
+      # ignored. On Cloud Run (direct run.app) use hops=1 instead:
+      # Google appends the client IP as the last entry.
+      - key: TRUST_PROXY_HEADERS
+        value: "1"
+      - key: TRUST_PROXY_HOPS
+        value: "2"

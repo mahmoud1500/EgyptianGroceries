@@ -54,4 +54,15 @@ EXPOSE 8080
 # (`cd backend && python -m app.seed`, vendors/dishes only, no
 # accounts — see DEPLOY.md). The app creates/migrates tables and
 # removes legacy demo accounts on startup by itself.
-CMD ["sh", "-c", "cd backend && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+#
+# --no-proxy-headers is load-bearing for the rate limiter
+# (app/ratelimit.py reads X-Forwarded-For itself, from the right).
+# Uvicorn's default trusts a loopback peer and rewrites the client
+# address from X-Forwarded-For verbatim, which would let a client
+# choose its own rate-limit bucket whenever the peer is loopback.
+# Behind Google's front end the peer is not loopback, so uvicorn
+# already ignores proxy headers there and this flag changes nothing
+# in production; it closes the loopback case (local runs of this
+# image, same-host proxies). Pinned by
+# backend/tests/test_ratelimit_client_ip.py -- do not drop it.
+CMD ["sh", "-c", "cd backend && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --no-proxy-headers"]

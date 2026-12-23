@@ -45,7 +45,9 @@ setx FRONTEND_URL "http://localhost:8000"
 ```
 
 Then **close and reopen** your terminal / VS Code so the new variables are
-picked up, and restart the server (`uvicorn app.main:app --reload`).
+picked up, and restart the server
+(`uvicorn app.main:app --reload --no-proxy-headers` — keep that flag; it's
+load-bearing for the rate limiter).
 
 - `FRONTEND_URL` is the address customers use to reach the site. For local
   testing `http://localhost:8000` is fine. When the site is hosted, set it

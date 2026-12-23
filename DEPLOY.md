@@ -56,7 +56,11 @@ pip install -r ../requirements.txt
 # simultaneously (two concurrent ensure_schema() runs race on ALTER TABLE
 # ADD COLUMN and crash the second worker on Postgres).
 python -m app.migrate
-SKIP_MIGRATIONS=1 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+# --no-proxy-headers is load-bearing for the rate limiter
+# (app/ratelimit.py reads X-Forwarded-For itself); uvicorn's default
+# trusts a loopback peer and would let a client choose its own
+# rate-limit bucket. Do not drop it.
+SKIP_MIGRATIONS=1 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --no-proxy-headers
 ```
 
 > `--workers 2` is fine **only** because `SECRET_KEY` is set (Part 3).
@@ -81,7 +85,12 @@ Environment="SKIP_MIGRATIONS=1"
 # Migrate once before the workers start (see Part 2): two workers running
 # ensure_schema() simultaneously race and crash on Postgres.
 ExecStartPre=/opt/marketplace/backend/.venv/bin/python -m app.migrate
-ExecStart=/opt/marketplace/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2
+# --no-proxy-headers is load-bearing here: this binds loopback behind
+# Caddy, and uvicorn's default trusts a loopback peer and rewrites the
+# client address from X-Forwarded-For verbatim, letting a client choose
+# its own rate-limit bucket (app/ratelimit.py reads the header itself).
+# Do not drop it.
+ExecStart=/opt/marketplace/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2 --no-proxy-headers
 Restart=always
 
 [Install]

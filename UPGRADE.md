@@ -20,7 +20,8 @@ Keep ONE folder (e.g. `C:\projects\egypt`) and upgrade it in place.
    ```
    cd backend
    $env:DATABASE_URL="sqlite:///./app.db"
-   uvicorn app.main:app --reload
+   # --no-proxy-headers: load-bearing for the rate limiter; do not drop it.
+   uvicorn app.main:app --reload --no-proxy-headers
    ```
 
 That's it. No `python -m app.seed` needed — your vendors, dishes, and

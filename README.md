@@ -46,7 +46,10 @@ Every time, in the VS Code terminal, from the project folder:
 ```powershell
 cd backend
 $env:DATABASE_URL = "sqlite:///./app.db"
-uvicorn app.main:app --reload
+# --no-proxy-headers: load-bearing for the rate limiter (uvicorn's
+# default trusts a loopback peer; app/ratelimit.py reads
+# X-Forwarded-For itself). Do not drop it.
+uvicorn app.main:app --reload --no-proxy-headers
 ```
 
 Or just **double-click `start-server.bat`** in the project folder — it does the same thing.
@@ -57,6 +60,7 @@ Wait for `Uvicorn running on http://127.0.0.1:8000`, then open in your browser:
 
 Notes:
 - `--reload` means: edit any file in VS Code, save, refresh the browser — no restarts needed.
+- `--no-proxy-headers` is load-bearing for the rate limiter — keep it on every uvicorn command (see `backend/app/ratelimit.py`).
 - The `$env:DATABASE_URL = "sqlite:///./app.db"` line only lasts for that one terminal
   window. If you close VS Code and open a new terminal later, run it again (or use `start-server.bat`).
 
@@ -119,7 +123,7 @@ Open http://localhost:8000 and:
 ## Project layout
 
 ```
-start-server.bat        # double-click to start the server (sets SQLite DB, runs uvicorn --reload)
+start-server.bat        # double-click to start the server (sets SQLite DB, runs uvicorn --reload --no-proxy-headers)
 requirements.txt
 backend/app/
   main.py               # FastAPI app, static frontend serving, create_all on startup
