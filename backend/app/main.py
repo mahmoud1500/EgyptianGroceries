@@ -22,6 +22,7 @@ from sqlalchemy import select
 log = logging.getLogger(__name__)
 
 from . import commission_cycle, flash_sales, models
+from .public_url import public_base_url as _public_base_url
 from .database import Base, SessionLocal, engine, ensure_schema
 from .routers import customer_addresses as customer_addresses_router
 from .routers import auth as auth_router
@@ -419,9 +420,12 @@ def _seo_shell(
     """Render crawlable public content into the app shell for SEO/share bots."""
     esc = lambda value: html_lib.escape(str(value or ""), quote=True)
     shell = (FRONTEND_DIR / "index.html").read_text(encoding="utf-8")
-    base = str(request.base_url).rstrip("/")
+    # FRONTEND_URL / trusted X-Forwarded-Proto, not request.base_url:
+    # behind TLS-terminating ingress the app sees http:// (see public_url.py).
+    base = _public_base_url(request)
     canonical = urljoin(base + "/", canonical_path.lstrip("/"))
-    image = urljoin(base + "/", (image_url or "/img/logo.png").lstrip("/"))
+    _img = image_url or "/img/logo.png"
+    image = _img if _img.startswith(("http://", "https://")) else urljoin(base + "/", _img.lstrip("/"))
     description = (description or "Homemade Egyptian food from local home cooks.")[:300]
     shell = re.sub(r"<title>.*?</title>", f"<title>{esc(title)}</title>", shell, count=1, flags=re.I | re.S)
 
@@ -508,7 +512,8 @@ def seo_dish_page(dish_id: int, request: Request):
         discount = flash_sales.effective_discount_percent(dish)
         price = float(dish.price) * (1 - discount / 100)
         image = dish.photo_url or None
-        image_src = urljoin(str(request.base_url), image) if image else None
+        image_src = (image if image.startswith(("http://", "https://"))
+                     else urljoin(_public_base_url(request) + "/", image.lstrip("/"))) if image else None
         content = '<article class="seo-fallback"><h1>' + html_lib.escape(dish.name) + '</h1>'
         if vendor:
             content += '<p>From <a href="/cook/' + str(vendor.id) + '">' + html_lib.escape(vendor.name) + '</a> · ' + html_lib.escape(vendor.area) + '</p>'
@@ -525,7 +530,7 @@ def seo_dish_page(dish_id: int, request: Request):
                        "availability": "https://schema.org/InStock" if dish.available else "https://schema.org/OutOfStock"},
         }
         if image:
-            structured["image"] = urljoin(str(request.base_url), image.lstrip("/"))
+            structured["image"] = image if image.startswith(("http://", "https://")) else urljoin(_public_base_url(request) + "/", image.lstrip("/"))
         if vendor:
             structured["provider"] = {"@type": "FoodEstablishment", "name": vendor.name}
         return HTMLResponse(_seo_shell(

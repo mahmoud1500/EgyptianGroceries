@@ -29,7 +29,13 @@ Notes/limits of this approach (see README production checklist):
   X-Forwarded-For the trusted infrastructure vouches for:
     hops=1  rightmost entry is the client. Google Cloud Run called
             directly (run.app): the Google front end appends the real
-            client IP as the last entry.
+            client IP as the last entry. Azure Container Apps direct
+            ingress is the same shape (Microsoft Learn, "Ingress in
+            Azure Container Apps": X-Forwarded-For is appended to if
+            the client sent one, and only the rightmost IP is provided
+            by Azure) -- so Azure also uses hops=1, NOT Render's 2.
+            Copying Render's hops=2 to Azure would bucket on a
+            client-supplied entry whenever one is prepended.
     hops=2  second-from-right is the client. Render today: the chain
             arrives as "<client-supplied...>, <client>, <cloudflare>"
             (all Render traffic passes through Cloudflare first), and
