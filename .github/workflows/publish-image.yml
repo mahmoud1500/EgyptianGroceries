@@ -1,0 +1,44 @@
+name: Publish container image
+
+# Builds the production Dockerfile and pushes it to GitHub Container
+# Registry (GHCR). Azure Container Apps pulls the public image with no
+# credentials. Added Dec 29, 2026 because ACR Tasks (az acr build) is
+# blocked on Azure free-credit subscriptions (TasksOperationsNotAllowed).
+#
+# Security posture:
+# - GITHUB_TOKEN only; no stored secrets, no personal access token.
+# - Minimal permissions: read the repo, write packages. Nothing else.
+# - No third-party actions; the runner's own Docker CLI does the work.
+# - Runs only on pushes to main (never pull requests, so fork code can
+#   never reach the package) or when manually dispatched by the owner.
+# - Image is tagged with the exact commit SHA; Azure deploys by SHA.
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push image
+        run: |
+          IMAGE="ghcr.io/mahmoud1500/osiris:${{ github.sha }}"
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/mahmoud1500/EgyptianGroceries" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "Pushed $IMAGE"
