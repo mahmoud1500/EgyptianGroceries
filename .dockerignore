@@ -51,3 +51,8 @@ backend/tests
 # Runtime uploads (incl. test uploads) don't ship; the Dockerfile
 # recreates frontend/img/uploads/videos owned by the app user.
 frontend/img/uploads/*
+
+# Private uploads (delivery-proof / problem-report photos) must never
+# ship in a public image; the Dockerfile recreates the empty directory.
+backend/private_uploads
+backend/private_uploads/**
